@@ -35,7 +35,7 @@
   .films { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
   .film-card { cursor: pointer; border-radius: 14px; overflow: hidden; background: rgba(0,0,0,.25); transition: .2s; }
   .film-card:hover { transform: translateY(-4px); }
-  .film-card img { width: 100%; height: 280px; object-fit: cover; background: #333; }
+  .film-card img { width: 100%; height: 140px; object-fit: cover; background: #333; }
   .film-info { padding: 10px 12px; }
   .modal { position: fixed; inset: 0; background: rgba(0,0,0,.75); display: flex; align-items: center; justify-content: center; z-index: 100; }
   .modal-box { background: #1a1220; border-radius: 18px; padding: 24px; width: 90%; max-width: 640px; max-height: 90vh; overflow: auto; }
@@ -288,7 +288,10 @@ async function loadFilms() {
     const card = document.createElement('div');
     card.className = 'film-card';
     const posterSrc = f.poster && f.poster.trim() ? f.poster : 'https://via.placeholder.com/300x400/333/999?text=No+Poster';
-    card.innerHTML = `<img src="${posterSrc}" alt="" onerror="this.src='https://via.placeholder.com/300x400/333/999?text=No+Poster'"><div class="film-info"><b>${f.title}</b><br><small>${f.genre || ''} · ${Math.floor((f.duration||0)/60)}分钟</small></div>`;
+    const likes = (f.vLikes||0) + (f.rLikes||0);
+    const comments = (f.vComments||0) + (f.rComments||0);
+    const views = (f.vViews||0) + (f.rViews||0);
+    card.innerHTML = `<img src="${posterSrc}" alt="" onerror="this.src='https://via.placeholder.com/300x200/333/999?text=No+Poster'"><div class="film-info"><b>${f.title}</b><br><small>${f.genre || ''} · ${Math.floor((f.duration||0)/60)}分钟</small><div style="margin-top:6px;font-size:13px;color:var(--muted);">❤ ${likes} · 💬 ${comments} · 👁 ${views}</div></div>`;
     card.onclick = () => playFilm(f);
     list.appendChild(card);
   });
