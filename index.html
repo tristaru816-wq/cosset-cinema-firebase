@@ -35,7 +35,7 @@
   .films { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
   .film-card { cursor: pointer; border-radius: 14px; overflow: hidden; background: rgba(0,0,0,.25); transition: .2s; }
   .film-card:hover { transform: translateY(-4px); }
-  .film-card img { width: 100%; height: 280px; object-fit: cover; }
+  .film-card img { width: 100%; height: 280px; object-fit: cover; background: #333; }
   .film-info { padding: 10px 12px; }
   .modal { position: fixed; inset: 0; background: rgba(0,0,0,.75); display: flex; align-items: center; justify-content: center; z-index: 100; }
   .modal-box { background: #1a1220; border-radius: 18px; padding: 24px; width: 90%; max-width: 640px; max-height: 90vh; overflow: auto; }
@@ -125,8 +125,22 @@
   </div>
 </div>
 
+<!-- 编辑弹窗 -->
+<div id="editModal" class="modal hidden">
+  <div class="modal-box">
+    <h3>编辑影片</h3>
+    <input id="editTitle" placeholder="标题">
+    <input id="editGenre" placeholder="类型">
+    <input id="editDuration" type="number" placeholder="时长（秒）">
+    <textarea id="editDesc" placeholder="简介" rows="2"></textarea>
+    <input id="editPoster" placeholder="封面图片网址">
+    <input id="editVideo" placeholder="影片播放网址">
+    <button class="btn btn-primary" style="width:100%;" onclick="saveEdit()">保存</button>
+    <button class="btn btn-secondary" style="width:100%;margin-top:8px;" onclick="hideEdit()">取消</button>
+  </div>
+</div>
+
 <script>
-// ====== Firebase 配置 ======
 const firebaseConfig = {
   apiKey: "AIzaSyCbnxEf4ORDI_orFxYDaJVpTiBj-xD4nDw",
   authDomain: "office-lottery.firebaseapp.com",
@@ -136,14 +150,14 @@ const firebaseConfig = {
   appId: "1:22901239080:web:5299e4d6b8bdb7a604341d"
 };
 
-// ====== 把你的 Worker 网址填在这里 ======
-const UPLOAD_WORKER_URL = "https://YOUR-WORKER.workers.dev"; // 部署完 Worker 后替换
+const UPLOAD_WORKER_URL = "https://YOUR-WORKER.workers.dev";
 
 firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
 
 let currentUser = null;
 let isAdmin = false;
+let editingId = null;
 
 function today() {
   const d = new Date();
@@ -211,7 +225,8 @@ async function loadFilms() {
   Object.entries(films).filter(([_, f]) => f.live !== false).sort((a,b) => (a[1].position||0) - (b[1].position||0)).forEach(([id, f]) => {
     const card = document.createElement('div');
     card.className = 'film-card';
-    card.innerHTML = `<img src="${f.poster || 'https://via.placeholder.com/300x400?text=No+Poster'}" alt=""><div class="film-info"><b>${f.title}</b><br><small>${f.genre || ''} · ${Math.floor((f.duration||0)/60)}分钟</small></div>`;
+    const posterSrc = f.poster && f.poster.trim() ? f.poster : 'https://via.placeholder.com/300x400/333/999?text=No+Poster';
+    card.innerHTML = `<img src="${posterSrc}" alt="" onerror="this.src='https://via.placeholder.com/300x400/333/999?text=No+Poster'"><div class="film-info"><b>${f.title}</b><br><small>${f.genre || ''} · ${Math.floor((f.duration||0)/60)}分钟</small></div>`;
     card.onclick = () => playFilm(f);
     list.appendChild(card);
   });
@@ -234,7 +249,6 @@ function closePlayer() {
   document.getElementById('playerModal').classList.add('hidden');
 }
 
-// 上传檔案到 Worker
 async function uploadToR2(file) {
   const form = new FormData();
   form.append("file", file);
@@ -244,7 +258,6 @@ async function uploadToR2(file) {
   return data.url;
 }
 
-// ========== Admin ==========
 async function addFilm() {
   const title = document.getElementById('fTitle').value.trim();
   const videoFile = document.getElementById('fVideo').files[0];
@@ -297,12 +310,49 @@ async function loadAdminFilms() {
     const div = document.createElement('div');
     div.style.padding = '8px 0';
     div.style.borderBottom = '1px solid var(--border)';
-    div.innerHTML = `${f.title} <small>(${f.live===false?'已下架':'上架中'})</small>
-      <button class="btn btn-secondary" style="padding:4px 10px;margin-left:8px;" onclick="toggleLive('${id}', ${f.live!==false})">${f.live===false?'上架':'下架'}</button>
-      <button class="btn btn-secondary" style="padding:4px 10px;" onclick="delFilm('${id}')">删除</button>`;
+    div.innerHTML = `${f.title} <small>(${f.live===false?'已下架':'上架中'})</small><br>
+      <button class="btn btn-secondary" style="padding:4px 10px;margin:4px 4px 0 0;" onclick="editFilm('${id}')">编辑</button>
+      <button class="btn btn-secondary" style="padding:4px 10px;margin:4px 4px 0 0;" onclick="toggleLive('${id}', ${f.live!==false})">${f.live===false?'上架':'下架'}</button>
+      <button class="btn btn-secondary" style="padding:4px 10px;margin:4px 4px 0 0;" onclick="delFilm('${id}')">删除</button>`;
     box.appendChild(div);
   });
 }
+
+async function editFilm(id) {
+  const snap = await db.ref('cinema/films/' + id).once('value');
+  const f = snap.val();
+  if (!f) return;
+  editingId = id;
+  document.getElementById('editTitle').value = f.title || '';
+  document.getElementById('editGenre').value = f.genre || '';
+  document.getElementById('editDuration').value = f.duration || '';
+  document.getElementById('editDesc').value = f.description || '';
+  document.getElementById('editPoster').value = f.poster || '';
+  document.getElementById('editVideo').value = f.videoUrl || '';
+  document.getElementById('editModal').classList.remove('hidden');
+}
+
+function hideEdit() {
+  document.getElementById('editModal').classList.add('hidden');
+  editingId = null;
+}
+
+async function saveEdit() {
+  if (!editingId) return;
+  await db.ref('cinema/films/' + editingId).update({
+    title: document.getElementById('editTitle').value.trim(),
+    genre: document.getElementById('editGenre').value,
+    duration: Number(document.getElementById('editDuration').value) || 0,
+    description: document.getElementById('editDesc').value,
+    poster: document.getElementById('editPoster').value.trim(),
+    videoUrl: document.getElementById('editVideo').value.trim()
+  });
+  hideEdit();
+  loadAdminFilms();
+  loadFilms();
+  alert('已保存');
+}
+
 async function toggleLive(id, live) {
   await db.ref('cinema/films/' + id + '/live').set(!live);
   loadAdminFilms(); loadFilms();
@@ -334,7 +384,6 @@ async function loadMembers() {
   ).join('');
 }
 
-// 初始化
 (function init() {
   const saved = localStorage.getItem('cinemaUser');
   if (saved) {
