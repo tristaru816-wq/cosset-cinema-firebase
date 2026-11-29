@@ -46,6 +46,13 @@
   .tabs button { flex: 1; }
   .hidden { display: none; }
   small { color: var(--muted); }
+  .member-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .switch { position: relative; display: inline-block; width: 46px; height: 24px; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background: #555; border-radius: 24px; transition: .3s; }
+  .slider:before { position: absolute; content: ""; height: 18px; width: 18px; left: 3px; bottom: 3px; background: white; border-radius: 50%; transition: .3s; }
+  input:checked + .slider { background: #ff6fae; }
+  input:checked + .slider:before { transform: translateX(22px); }
 </style>
 </head>
 <body>
@@ -89,13 +96,9 @@
       <div id="adminFilmList"></div>
     </div>
     <div id="tabMembers" class="card hidden">
-      <h3>开通过日权限</h3>
-      <input id="mLogin" placeholder="宠爱 ID">
-      <input id="mName" placeholder="显示名称">
-      <input id="mPass" placeholder="密码">
-      <input id="mDay" type="date">
-      <button class="btn btn-primary" onclick="saveMember()">保存 / 开通</button>
-      <div id="memberList" style="margin-top:16px;"></div>
+      <h3>会员管理</h3>
+      <input id="memberSearch" placeholder="搜索会员 ID" oninput="filterMembers()">
+      <div id="memberList" style="margin-top:12px;"></div>
     </div>
   </div>
 </div>
@@ -154,6 +157,7 @@ const db = firebase.database();
 let currentUser = null;
 let isAdmin = false;
 let editingId = null;
+let allMembers = {};
 
 function today() {
   const d = new Date();
@@ -176,6 +180,10 @@ async function doLogin() {
   const m = snap.val();
   if (!m || m.password !== pass) {
     document.getElementById('loginErr').textContent = '帐号或密码错误';
+    return;
+  }
+  if (m.enabled === false && !m.admin) {
+    document.getElementById('loginErr').textContent = '此帐号已被禁用，请联系管理';
     return;
   }
   if (m.day && m.day < today() && !m.admin) {
@@ -230,6 +238,9 @@ async function loadFilms() {
 
 function playFilm(f) {
   if (!currentUser) { showLogin(); return; }
+  if (currentUser.enabled === false && !currentUser.admin) {
+    alert('此帐号已被禁用'); return;
+  }
   if (currentUser.day && currentUser.day < today() && !currentUser.admin) {
     alert('今日观看资格已到期'); return;
   }
@@ -341,25 +352,44 @@ async function delFilm(id) {
   loadAdminFilms(); loadFilms();
 }
 
-async function saveMember() {
-  const login = document.getElementById('mLogin').value.trim();
-  if (!login) return alert('请输入宠爱 ID');
-  await db.ref('cinema/members/' + login).update({
-    name: document.getElementById('mName').value || login,
-    password: document.getElementById('mPass').value || '123456',
-    day: document.getElementById('mDay').value || today(),
-    admin: false
-  });
-  alert('已保存');
-  loadMembers();
-}
+// ========== 会员管理 ==========
 async function loadMembers() {
   const snap = await db.ref('cinema/members').once('value');
-  const members = snap.val() || {};
+  allMembers = snap.val() || {};
+  renderMembers();
+}
+
+function filterMembers() {
+  renderMembers();
+}
+
+function renderMembers() {
+  const q = (document.getElementById('memberSearch').value || '').trim().toLowerCase();
   const box = document.getElementById('memberList');
-  box.innerHTML = Object.entries(members).map(([id, m]) => 
-    `<div>${id} · ${m.name} · 到期 ${m.day || '无'}</div>`
-  ).join('');
+  box.innerHTML = '';
+  Object.entries(allMembers)
+    .filter(([id]) => !q || id.toLowerCase().includes(q))
+    .forEach(([id, m]) => {
+      const enabled = m.enabled !== false;
+      const row = document.createElement('div');
+      row.className = 'member-row';
+      row.innerHTML = `
+        <div>
+          <div><b>${id}</b></div>
+          <small>${m.name || id}</small>
+        </div>
+        <label class="switch">
+          <input type="checkbox" ${enabled ? 'checked' : ''} onchange="toggleMember('${id}', this.checked)">
+          <span class="slider"></span>
+        </label>
+      `;
+      box.appendChild(row);
+    });
+}
+
+async function toggleMember(id, enabled) {
+  await db.ref('cinema/members/' + id + '/enabled').set(enabled);
+  if (allMembers[id]) allMembers[id].enabled = enabled;
 }
 
 (function init() {
@@ -370,7 +400,7 @@ async function loadMembers() {
   updateUI();
   db.ref('cinema/members/admin').once('value').then(s => {
     if (!s.exists()) {
-      db.ref('cinema/members/admin').set({ name: '管理员', password: 'admin123', admin: true, day: '2099-12-31' });
+      db.ref('cinema/members/admin').set({ name: '管理员', password: 'admin123', admin: true, day: '2099-12-31', enabled: true });
     }
   });
 })();
