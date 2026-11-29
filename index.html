@@ -376,12 +376,14 @@ async function delFilm(id) {
 async function saveMember() {
   const login = document.getElementById('mLogin').value.trim();
   if (!login) return alert('请输入宠爱 ID');
+  const existing = allMembers[login] || {};
   await db.ref('cinema/members/' + login).update({
     name: document.getElementById('mName').value || login,
     password: document.getElementById('mPass').value || '123456',
     day: document.getElementById('mDay').value || today(),
     admin: false,
-    enabled: true
+    enabled: true,
+    created: existing.created || today()
   });
   alert('已保存');
   hideAddMember();
@@ -405,19 +407,27 @@ function filterMembers() {
 function renderMembers() {
   const q = (document.getElementById('memberSearch').value || '').trim().toLowerCase();
   const box = document.getElementById('memberList');
-  box.innerHTML = '';
+  box.innerHTML = `
+    <div class="member-row" style="font-weight:600;font-size:13px;color:var(--muted);border-bottom:1px solid var(--border);">
+      <div style="flex:1.2">帐号</div>
+      <div style="flex:1;text-align:center;">注册日期</div>
+      <div style="width:70px;text-align:right;">登入开通</div>
+    </div>
+  `;
   Object.entries(allMembers)
     .filter(([id]) => !q || id.toLowerCase().includes(q))
     .forEach(([id, m]) => {
       const enabled = m.enabled !== false;
+      const created = m.created || m.day || '—';
       const row = document.createElement('div');
       row.className = 'member-row';
       row.innerHTML = `
-        <div>
+        <div style="flex:1.2">
           <div><b>${id}</b></div>
           <small>${m.name || id}</small>
         </div>
-        <label class="switch">
+        <div style="flex:1;text-align:center;font-size:13px;">${created}</div>
+        <label class="switch" style="width:70px;justify-content:flex-end;">
           <input type="checkbox" ${enabled ? 'checked' : ''} onchange="toggleMember('${id}', this.checked)">
           <span class="slider"></span>
         </label>
