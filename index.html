@@ -76,16 +76,14 @@
       <button class="btn btn-secondary" onclick="exitAdmin()">返回影厅</button>
     </div>
     <div id="tabFilms" class="card">
-      <h3>新增影片（直接上传到 R2）</h3>
+      <h3>新增影片</h3>
       <input id="fTitle" placeholder="标题">
       <input id="fGenre" placeholder="类型">
       <input id="fDuration" type="number" placeholder="时长（秒）">
       <textarea id="fDesc" placeholder="简介" rows="2"></textarea>
-      <label> 封面图片（可选）</label>
-      <input id="fPoster" type="file" accept="image/*">
-      <label> 影片檔案（必填）</label>
-      <input id="fVideo" type="file" accept="video/*">
-      <button class="btn btn-primary" onclick="addFilm()">上传并上架</button>
+      <input id="fPoster" placeholder="封面图片网址（可选）">
+      <input id="fVideo" placeholder="影片播放网址（必填）">
+      <button class="btn btn-primary" onclick="addFilm()">上架</button>
       <div id="uploadStatus" class="status"></div>
       <h3 style="margin-top:20px;">已上架影片</h3>
       <div id="adminFilmList"></div>
@@ -149,8 +147,6 @@ const firebaseConfig = {
   messagingSenderId: "22901239080",
   appId: "1:22901239080:web:5299e4d6b8bdb7a604341d"
 };
-
-const UPLOAD_WORKER_URL = "https://YOUR-WORKER.workers.dev";
 
 firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
@@ -249,42 +245,21 @@ function closePlayer() {
   document.getElementById('playerModal').classList.add('hidden');
 }
 
-async function uploadToR2(file) {
-  const form = new FormData();
-  form.append("file", file);
-  const res = await fetch(UPLOAD_WORKER_URL, { method: "POST", body: form });
-  if (!res.ok) throw new Error(await res.text());
-  const data = await res.json();
-  return data.url;
-}
-
 async function addFilm() {
   const title = document.getElementById('fTitle').value.trim();
-  const videoFile = document.getElementById('fVideo').files[0];
-  if (!title || !videoFile) { alert('请填写标题并选择影片'); return; }
-  if (UPLOAD_WORKER_URL.includes("YOUR-WORKER")) {
-    alert('请先在程式碼里填入 Worker 网址');
-    return;
-  }
+  const videoUrl = document.getElementById('fVideo').value.trim();
+  if (!title || !videoUrl) { alert('请填写标题和影片网址'); return; }
 
   const status = document.getElementById('uploadStatus');
-  status.textContent = '上传影片中…';
+  status.textContent = '上架中…';
   try {
-    const videoUrl = await uploadToR2(videoFile);
-    let poster = "";
-    const posterFile = document.getElementById('fPoster').files[0];
-    if (posterFile) {
-      status.textContent = '上传封面中…';
-      poster = await uploadToR2(posterFile);
-    }
-
     const id = 'film_' + Date.now();
     await db.ref('cinema/films/' + id).set({
       title,
       genre: document.getElementById('fGenre').value,
       description: document.getElementById('fDesc').value,
       duration: Number(document.getElementById('fDuration').value) || 0,
-      poster,
+      poster: document.getElementById('fPoster').value.trim(),
       videoUrl,
       position: Date.now(),
       live: true,
@@ -292,8 +267,11 @@ async function addFilm() {
     });
     status.textContent = '上架成功';
     document.getElementById('fTitle').value = '';
-    document.getElementById('fVideo').value = '';
+    document.getElementById('fGenre').value = '';
+    document.getElementById('fDuration').value = '';
+    document.getElementById('fDesc').value = '';
     document.getElementById('fPoster').value = '';
+    document.getElementById('fVideo').value = '';
     loadAdminFilms();
     loadFilms();
   } catch (e) {
