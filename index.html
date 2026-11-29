@@ -148,7 +148,6 @@
     <div id="playStats" style="display:flex;gap:16px;margin:10px 0;font-size:14px;"></div>
     <div style="display:flex;gap:8px;margin-bottom:12px;">
       <button class="btn btn-primary" id="likeBtn" onclick="likeFilm()">点赞</button>
-      <span id="likeCount" style="align-self:center;"></span>
     </div>
     <div style="margin-bottom:12px;">
       <textarea id="commentInput" placeholder="写下留言..." rows="2" style="margin:0;"></textarea>
@@ -313,7 +312,7 @@ function playFilm(f) {
   const totalViews = (f.vViews||0) + (f.rViews||0);
   const totalLikes = (f.vLikes||0) + (f.rLikes||0);
   document.getElementById('playStats').innerHTML = `观看 ${totalViews} · 点赞 ${totalLikes}`;
-  document.getElementById('likeCount').textContent = totalLikes;
+  
   const v = document.getElementById('player');
   v.src = f.videoUrl;
   document.getElementById('playerModal').classList.remove('hidden');
@@ -329,7 +328,7 @@ async function likeFilm() {
   const snap = await db.ref('cinema/films/' + currentFilmId).once('value');
   const f = snap.val() || {};
   const total = (f.vLikes||0) + (f.rLikes||0);
-  document.getElementById('likeCount').textContent = total;
+  
   document.getElementById('playStats').innerHTML = `观看 ${(f.vViews||0)+(f.rViews||0)} · 点赞 ${total}`;
 }
 async function postComment() {
