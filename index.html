@@ -169,6 +169,11 @@
     <textarea id="editDesc" placeholder="简介" rows="2"></textarea>
     <input id="editPoster" placeholder="封面图片网址">
     <input id="editVideo" placeholder="影片播放网址">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+      <input id="editVLikes" type="number" placeholder="虚拟点赞">
+      <input id="editVComments" type="number" placeholder="虚拟留言">
+      <input id="editVViews" type="number" placeholder="虚拟观看">
+    </div>
     <button class="btn btn-primary" style="width:100%;" onclick="saveEdit()">保存</button>
     <button class="btn btn-secondary" style="width:100%;margin-top:8px;" onclick="hideEdit()">取消</button>
   </div>
@@ -445,6 +450,9 @@ async function editFilm(id) {
   document.getElementById('editDesc').value = f.description || '';
   document.getElementById('editPoster').value = f.poster || '';
   document.getElementById('editVideo').value = f.videoUrl || '';
+  document.getElementById('editVLikes').value = f.vLikes || 0;
+  document.getElementById('editVComments').value = f.vComments || 0;
+  document.getElementById('editVViews').value = f.vViews || 0;
   document.getElementById('editModal').classList.remove('hidden');
 }
 
@@ -461,7 +469,10 @@ async function saveEdit() {
     duration: Number(document.getElementById('editDuration').value) || 0,
     description: document.getElementById('editDesc').value,
     poster: document.getElementById('editPoster').value.trim(),
-    videoUrl: document.getElementById('editVideo').value.trim()
+    videoUrl: document.getElementById('editVideo').value.trim(),
+    vLikes: Number(document.getElementById('editVLikes').value) || 0,
+    vComments: Number(document.getElementById('editVComments').value) || 0,
+    vViews: Number(document.getElementById('editVViews').value) || 0
   });
   hideEdit();
   loadAdminFilms();
