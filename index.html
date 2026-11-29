@@ -145,6 +145,16 @@
     <h3 id="playTitle"></h3>
     <video id="player" controls playsinline></video>
     <p id="playDesc" style="margin:12px 0;color:var(--muted);"></p>
+    <div id="playStats" style="display:flex;gap:16px;margin:10px 0;font-size:14px;"></div>
+    <div style="display:flex;gap:8px;margin-bottom:12px;">
+      <button class="btn btn-primary" id="likeBtn" onclick="likeFilm()">点赞</button>
+      <span id="likeCount" style="align-self:center;"></span>
+    </div>
+    <div style="margin-bottom:12px;">
+      <textarea id="commentInput" placeholder="写下留言..." rows="2" style="margin:0;"></textarea>
+      <button class="btn btn-primary" style="margin-top:6px;" onclick="postComment()">留言</button>
+    </div>
+    <div id="commentList" style="max-height:180px;overflow:auto;margin-bottom:12px;font-size:13px;"></div>
     <button class="btn btn-secondary" onclick="closePlayer()">关闭</button>
   </div>
 </div>
@@ -266,6 +276,7 @@ function updateUI() {
 async function loadFilms() {
   const snap = await db.ref('cinema/films').once('value');
   const films = snap.val() || {};
+  window._filmsCache = films;
   const list = document.getElementById('filmList');
   list.innerHTML = '';
   Object.entries(films).filter(([_, f]) => f.live !== false).sort((a,b) => (a[1].position||0) - (b[1].position||0)).forEach(([id, f]) => {
@@ -278,6 +289,7 @@ async function loadFilms() {
   });
 }
 
+let currentFilmId = null;
 function playFilm(f) {
   if (!currentUser) { showLogin(); return; }
   if (currentUser.enabled === false && !currentUser.admin) {
@@ -286,12 +298,52 @@ function playFilm(f) {
   if (currentUser.day && currentUser.day < today() && !currentUser.admin) {
     alert('今日观看资格已到期'); return;
   }
+  // Find film id
+  currentFilmId = Object.keys(window._filmsCache || {}).find(k => window._filmsCache[k].videoUrl === f.videoUrl) || null;
   document.getElementById('playTitle').textContent = f.title;
   document.getElementById('playDesc').textContent = f.description || '';
+  const totalViews = (f.vViews||0) + (f.rViews||0);
+  const totalLikes = (f.vLikes||0) + (f.rLikes||0);
+  document.getElementById('playStats').innerHTML = `观看 ${totalViews} · 点赞 ${totalLikes}`;
+  document.getElementById('likeCount').textContent = totalLikes;
   const v = document.getElementById('player');
   v.src = f.videoUrl;
   document.getElementById('playerModal').classList.remove('hidden');
   v.play().catch(()=>{});
+  if (currentFilmId) {
+    db.ref('cinema/films/' + currentFilmId + '/rViews').transaction(n => (n||0)+1);
+    loadComments(currentFilmId);
+  }
+}
+async function likeFilm() {
+  if (!currentFilmId || !currentUser) return;
+  await db.ref('cinema/films/' + currentFilmId + '/rLikes').transaction(n => (n||0)+1);
+  const snap = await db.ref('cinema/films/' + currentFilmId).once('value');
+  const f = snap.val() || {};
+  const total = (f.vLikes||0) + (f.rLikes||0);
+  document.getElementById('likeCount').textContent = total;
+  document.getElementById('playStats').innerHTML = `观看 ${(f.vViews||0)+(f.rViews||0)} · 点赞 ${total}`;
+}
+async function postComment() {
+  if (!currentFilmId || !currentUser) return;
+  const text = document.getElementById('commentInput').value.trim();
+  if (!text) return;
+  const id = 'c_' + Date.now();
+  await db.ref('cinema/comments/' + currentFilmId + '/' + id).set({
+    user: currentUser.name || currentUser.login,
+    text,
+    time: Date.now()
+  });
+  await db.ref('cinema/films/' + currentFilmId + '/rComments').transaction(n => (n||0)+1);
+  document.getElementById('commentInput').value = '';
+  loadComments(currentFilmId);
+}
+async function loadComments(filmId) {
+  const snap = await db.ref('cinema/comments/' + filmId).once('value');
+  const comments = snap.val() || {};
+  const box = document.getElementById('commentList');
+  const arr = Object.values(comments).sort((a,b) => b.time - a.time);
+  box.innerHTML = arr.map(c => `<div style="padding:6px 0;border-bottom:1px solid var(--border);"><b>${c.user}</b>：${c.text}</div>`).join('') || '<small>暂无留言</small>';
 }
 function closePlayer() {
   document.getElementById('player').pause();
