@@ -411,7 +411,7 @@ function renderMembers() {
     <div class="member-row" style="font-weight:600;font-size:13px;color:var(--muted);border-bottom:1px solid var(--border);">
       <div style="flex:1.2">帐号</div>
       <div style="flex:1;text-align:center;">注册日期</div>
-      <div style="width:70px;text-align:right;">登入开通</div>
+      <div style="width:50px;text-align:center;">登入开通</div>
     </div>
   `;
   Object.entries(allMembers)
@@ -427,7 +427,7 @@ function renderMembers() {
           <small>${m.name || id}</small>
         </div>
         <div style="flex:1;text-align:center;font-size:13px;">${created}</div>
-        <label class="switch" style="width:70px;justify-content:flex-end;">
+        <label class="switch">
           <input type="checkbox" ${enabled ? 'checked' : ''} onchange="toggleMember('${id}', this.checked)">
           <span class="slider"></span>
         </label>
