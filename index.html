@@ -101,8 +101,18 @@
         <h3>会员管理</h3>
         <button class="btn btn-primary" style="padding:8px 14px;" onclick="showAddMember()">+ 新增会员</button>
       </div>
-      <input id="memberSearch" placeholder="搜索会员 ID" oninput="filterMembers()">
-      <div id="memberList" style="margin-top:12px;"></div>
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
+        <input id="memberSearch" placeholder="搜索会员 ID" oninput="filterMembers()" style="flex:1;margin:0;">
+        <select id="pageSizeSelect" onchange="changePageSize()" style="width:auto;margin:0;padding:8px 10px;">
+          <option value="10">10 / 页</option>
+          <option value="30">30 / 页</option>
+          <option value="50">50 / 页</option>
+          <option value="80">80 / 页</option>
+          <option value="100">100 / 页</option>
+        </select>
+      </div>
+      <div id="memberList" style="margin-top:8px;"></div>
+      <div id="memberPagination" style="display:flex;justify-content:center;align-items:center;gap:12px;margin-top:12px;"></div>
     </div>
   </div>
 </div>
@@ -175,6 +185,8 @@ let currentUser = null;
 let isAdmin = false;
 let editingId = null;
 let allMembers = {};
+let memberPage = 1;
+let memberPageSize = 10;
 
 function today() {
   const d = new Date();
@@ -404,8 +416,28 @@ function filterMembers() {
   renderMembers();
 }
 
+function changePageSize() {
+  memberPageSize = parseInt(document.getElementById('pageSizeSelect').value) || 10;
+  memberPage = 1;
+  renderMembers();
+}
+function goMemberPage(p) {
+  memberPage = p;
+  renderMembers();
+}
+function filterMembers() {
+  memberPage = 1;
+  renderMembers();
+}
 function renderMembers() {
   const q = (document.getElementById('memberSearch').value || '').trim().toLowerCase();
+  const filtered = Object.entries(allMembers).filter(([id]) => !q || id.toLowerCase().includes(q));
+  const total = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(total / memberPageSize));
+  if (memberPage > totalPages) memberPage = totalPages;
+  const start = (memberPage - 1) * memberPageSize;
+  const pageItems = filtered.slice(start, start + memberPageSize);
+
   const box = document.getElementById('memberList');
   box.innerHTML = `
     <div class="member-row" style="font-weight:600;font-size:13px;color:var(--muted);border-bottom:1px solid var(--border);">
@@ -414,26 +446,31 @@ function renderMembers() {
       <div style="width:50px;text-align:center;">登入开通</div>
     </div>
   `;
-  Object.entries(allMembers)
-    .filter(([id]) => !q || id.toLowerCase().includes(q))
-    .forEach(([id, m]) => {
-      const enabled = m.enabled !== false;
-      const created = m.created || m.day || '—';
-      const row = document.createElement('div');
-      row.className = 'member-row';
-      row.innerHTML = `
-        <div style="flex:1.2">
-          <div><b>${id}</b></div>
-          <small>${m.name || id}</small>
-        </div>
-        <div style="flex:1;text-align:center;font-size:13px;">${created}</div>
-        <label class="switch">
-          <input type="checkbox" ${enabled ? 'checked' : ''} onchange="toggleMember('${id}', this.checked)">
-          <span class="slider"></span>
-        </label>
-      `;
-      box.appendChild(row);
-    });
+  pageItems.forEach(([id, m]) => {
+    const enabled = m.enabled !== false;
+    const created = m.created || m.day || '—';
+    const row = document.createElement('div');
+    row.className = 'member-row';
+    row.innerHTML = `
+      <div style="flex:1.2">
+        <div><b>${id}</b></div>
+        <small>${m.name || id}</small>
+      </div>
+      <div style="flex:1;text-align:center;font-size:13px;">${created}</div>
+      <label class="switch">
+        <input type="checkbox" ${enabled ? 'checked' : ''} onchange="toggleMember('${id}', this.checked)">
+        <span class="slider"></span>
+      </label>
+    `;
+    box.appendChild(row);
+  });
+
+  const pag = document.getElementById('memberPagination');
+  pag.innerHTML = `
+    <button class="btn btn-secondary" style="padding:6px 12px;" onclick="goMemberPage(${Math.max(1, memberPage-1)})" ${memberPage<=1?'disabled':''}>上一页</button>
+    <span style="font-size:14px;">${memberPage} / ${totalPages}</span>
+    <button class="btn btn-secondary" style="padding:6px 12px;" onclick="goMemberPage(${Math.min(totalPages, memberPage+1)})" ${memberPage>=totalPages?'disabled':''}>下一页</button>
+  `;
 }
 
 async function toggleMember(id, enabled) {
