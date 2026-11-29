@@ -83,18 +83,27 @@
       <button id="tabBtnMembers" class="btn btn-secondary" onclick="showTab('members')">会员管理</button>
       <button class="btn btn-secondary" onclick="exitAdmin()">返回影厅</button>
     </div>
-    <div id="tabFilms" class="card">
-      <h3>新增影片</h3>
-      <input id="fTitle" placeholder="标题">
-      <input id="fGenre" placeholder="类型">
-      <input id="fDuration" type="number" placeholder="时长（秒）">
-      <textarea id="fDesc" placeholder="简介" rows="2"></textarea>
-      <input id="fPoster" placeholder="封面图片网址（可选）">
-      <input id="fVideo" placeholder="影片播放网址（必填）">
-      <button class="btn btn-primary" onclick="addFilm()">上架</button>
-      <div id="uploadStatus" class="status"></div>
-      <h3 style="margin-top:20px;">已上架影片</h3>
-      <div id="adminFilmList"></div>
+    <div id="tabFilms">
+      <div class="card">
+        <h3>上架设置</h3>
+        <input id="fTitle" placeholder="标题">
+        <input id="fGenre" placeholder="类型">
+        <input id="fDuration" type="number" placeholder="时长（秒）">
+        <textarea id="fDesc" placeholder="简介" rows="2"></textarea>
+        <input id="fPoster" placeholder="封面图片网址（可选）">
+        <input id="fVideo" placeholder="影片播放网址（必填）">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <input id="fVLikes" type="number" placeholder="虚拟点赞">
+          <input id="fVComments" type="number" placeholder="虚拟留言">
+          <input id="fVViews" type="number" placeholder="虚拟观看">
+        </div>
+        <button class="btn btn-primary" onclick="addFilm()">上架</button>
+        <div id="uploadStatus" class="status"></div>
+      </div>
+      <div class="card">
+        <h3>已上架影片</h3>
+        <div id="adminFilmList"></div>
+      </div>
     </div>
     <div id="tabMembers" class="card hidden">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
@@ -298,6 +307,7 @@ async function addFilm() {
   status.textContent = '上架中…';
   try {
     const id = 'film_' + Date.now();
+    const now = Date.now();
     await db.ref('cinema/films/' + id).set({
       title,
       genre: document.getElementById('fGenre').value,
@@ -305,9 +315,16 @@ async function addFilm() {
       duration: Number(document.getElementById('fDuration').value) || 0,
       poster: document.getElementById('fPoster').value.trim(),
       videoUrl,
-      position: Date.now(),
+      position: now,
       live: true,
-      uploaded: Date.now()
+      uploaded: now,
+      listedDate: today(),
+      vLikes: Number(document.getElementById('fVLikes').value) || 0,
+      rLikes: 0,
+      vComments: Number(document.getElementById('fVComments').value) || 0,
+      rComments: 0,
+      vViews: Number(document.getElementById('fVViews').value) || 0,
+      rViews: 0
     });
     status.textContent = '上架成功';
     document.getElementById('fTitle').value = '';
@@ -326,18 +343,43 @@ async function addFilm() {
 async function loadAdminFilms() {
   const snap = await db.ref('cinema/films').once('value');
   const films = snap.val() || {};
+  const now = Date.now();
+  const threeDays = 3 * 24 * 60 * 60 * 1000;
+  const sevenDays = 7 * 24 * 60 * 60 * 1000;
   const box = document.getElementById('adminFilmList');
   box.innerHTML = '';
-  Object.entries(films).forEach(([id, f]) => {
+  for (const [id, f] of Object.entries(films)) {
+    const uploaded = f.uploaded || 0;
+    // Auto delete after 7 days
+    if (uploaded && (now - uploaded) > sevenDays) {
+      await db.ref('cinema/films/' + id).remove();
+      continue;
+    }
+    // Auto unpublish after 3 days
+    if (f.live !== false && uploaded && (now - uploaded) > threeDays) {
+      await db.ref('cinema/films/' + id + '/live').set(false);
+      f.live = false;
+    }
+    const listed = f.listedDate || (uploaded ? new Date(uploaded).toISOString().slice(0,10) : '—');
     const div = document.createElement('div');
-    div.style.padding = '8px 0';
+    div.style.padding = '10px 0';
     div.style.borderBottom = '1px solid var(--border)';
-    div.innerHTML = `${f.title} <small>(${f.live===false?'已下架':'上架中'})</small><br>
-      <button class="btn btn-secondary" style="padding:4px 10px;margin:4px 4px 0 0;" onclick="editFilm('${id}')">编辑</button>
-      <button class="btn btn-secondary" style="padding:4px 10px;margin:4px 4px 0 0;" onclick="toggleLive('${id}', ${f.live!==false})">${f.live===false?'上架':'下架'}</button>
-      <button class="btn btn-secondary" style="padding:4px 10px;margin:4px 4px 0 0;" onclick="delFilm('${id}')">删除</button>`;
+    div.innerHTML = `
+      <div><b>${f.title}</b> <small>(${f.live===false?'已下架':'上架中'})</small></div>
+      <small style="display:block;margin:4px 0;">上架日期：${listed}</small>
+      <small style="display:block;color:var(--muted);">
+        虚拟点赞 ${f.vLikes||0} · 真实点赞 ${f.rLikes||0}<br>
+        虚拟留言 ${f.vComments||0} · 真实留言 ${f.rComments||0}<br>
+        虚拟观看 ${f.vViews||0} · 实际观看 ${f.rViews||0}
+      </small>
+      <div style="margin-top:6px;">
+        <button class="btn btn-secondary" style="padding:4px 10px;margin:0 4px 0 0;" onclick="editFilm('${id}')">编辑</button>
+        <button class="btn btn-secondary" style="padding:4px 10px;margin:0 4px 0 0;" onclick="toggleLive('${id}', ${f.live!==false})">${f.live===false?'上架':'下架'}</button>
+        <button class="btn btn-secondary" style="padding:4px 10px;" onclick="delFilm('${id}')">删除</button>
+      </div>
+    `;
     box.appendChild(div);
-  });
+  }
 }
 
 async function editFilm(id) {
