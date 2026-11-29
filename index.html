@@ -6,7 +6,6 @@
 <title>宠爱影厅 · Firebase 版</title>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
 <style>
   :root {
     --bg: #0f0a14;
@@ -82,9 +81,9 @@
       <input id="fGenre" placeholder="类型">
       <input id="fDuration" type="number" placeholder="时长（秒）">
       <textarea id="fDesc" placeholder="简介" rows="2"></textarea>
-      <input id="fPoster" type="file" accept="image/*">
-      <input id="fVideo" type="file" accept="video/*">
-      <button class="btn btn-primary" onclick="uploadFilm()">上传并上架</button>
+      <input id="fPoster" placeholder="封面图片网址（可选）">
+      <input id="fVideo" placeholder="影片直接播放网址（必填）">
+      <button class="btn btn-primary" onclick="addFilm()">上架</button>
       <div id="uploadStatus" class="status"></div>
       <h3 style="margin-top:20px;">已上架影片</h3>
       <div id="adminFilmList"></div>
@@ -124,20 +123,18 @@
 </div>
 
 <script>
-// ====== 你的 Firebase 配置（与转盘共用） ======
+// ====== 你的 Firebase 配置（与转盘共用，只用 Realtime Database） ======
 const firebaseConfig = {
   apiKey: "AIzaSyCbnxEf4ORDI_orFxYDaJVpTiBj-xD4nDw",
   authDomain: "office-lottery.firebaseapp.com",
   databaseURL: "https://office-lottery-default-rtdb.asia-southeast1.firebasedatabase.app",
   projectId: "office-lottery",
-  storageBucket: "office-lottery.firebasestorage.app",
   messagingSenderId: "22901239080",
   appId: "1:22901239080:web:5299e4d6b8bdb7a604341d"
 };
 
 firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
-const storage = firebase.storage();
 
 let currentUser = null;
 let isAdmin = false;
@@ -232,40 +229,29 @@ function closePlayer() {
 }
 
 // ========== Admin ==========
-async function uploadFilm() {
+async function addFilm() {
   const title = document.getElementById('fTitle').value.trim();
-  const videoFile = document.getElementById('fVideo').files[0];
-  if (!title || !videoFile) { alert('请填写标题并选择影片'); return; }
+  const videoUrl = document.getElementById('fVideo').value.trim();
+  if (!title || !videoUrl) { alert('请填写标题和影片网址'); return; }
   const status = document.getElementById('uploadStatus');
-  status.textContent = '上传中…';
+  status.textContent = '上架中…';
   try {
     const id = 'film_' + Date.now();
-    const ref = storage.ref('cinema/videos/' + id);
-    const task = ref.put(videoFile);
-    task.on('state_changed', s => {
-      status.textContent = `上传中 ${Math.round(s.bytesTransferred/s.totalBytes*100)}%`;
-    });
-    await task;
-    const videoUrl = await ref.getDownloadURL();
-    let poster = '';
-    const posterFile = document.getElementById('fPoster').files[0];
-    if (posterFile) {
-      const pRef = storage.ref('cinema/posters/' + id);
-      await pRef.put(posterFile);
-      poster = await pRef.getDownloadURL();
-    }
     await db.ref('cinema/films/' + id).set({
       title,
       genre: document.getElementById('fGenre').value,
       description: document.getElementById('fDesc').value,
       duration: Number(document.getElementById('fDuration').value) || 0,
-      poster,
+      poster: document.getElementById('fPoster').value.trim(),
       videoUrl,
       position: Date.now(),
       live: true,
       uploaded: Date.now()
     });
     status.textContent = '上架成功';
+    document.getElementById('fTitle').value = '';
+    document.getElementById('fVideo').value = '';
+    document.getElementById('fPoster').value = '';
     loadAdminFilms();
     loadFilms();
   } catch (e) {
