@@ -226,14 +226,17 @@ async function autoDisableMembers() {
   const bj = beijingNow();
   const hour = bj.getUTCHours();
   const min = bj.getUTCMinutes();
-  if (hour < 23 || (hour === 23 && min < 50)) return; // before 23:50
+  const pastCutoff = hour > 23 || (hour === 23 && min >= 50);
+  const todayStr = today();
   const snap = await db.ref('cinema/members').once('value');
   const members = snap.val() || {};
-  const todayStr = today();
   for (const [id, m] of Object.entries(members)) {
     if (m.admin) continue;
-    if (m.enabled !== false && m.enabledDate !== todayStr) {
-      await db.ref('cinema/members/' + id).update({ enabled: false, enabledDate: todayStr });
+    if (m.enabled === false) continue;
+    // Disable if enabledDate is missing or not today, OR if it's today but past 23:50
+    const shouldDisable = !m.enabledDate || m.enabledDate !== todayStr || pastCutoff;
+    if (shouldDisable) {
+      await db.ref('cinema/members/' + id).update({ enabled: false });
     }
   }
 }
