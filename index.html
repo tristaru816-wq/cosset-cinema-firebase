@@ -508,7 +508,13 @@ async function saveEdit() {
 }
 
 async function toggleLive(id, live) {
-  await db.ref('cinema/films/' + id + '/live').set(!live);
+  const updates = { live: !live };
+  if (!live) {
+    // Putting back online: reset the timer
+    updates.uploaded = Date.now();
+    updates.listedDate = today();
+  }
+  await db.ref('cinema/films/' + id).update(updates);
   loadAdminFilms(); loadFilms();
 }
 async function delFilm(id) {
