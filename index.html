@@ -427,23 +427,10 @@ async function addFilm() {
 async function loadAdminFilms() {
   const snap = await db.ref('cinema/films').once('value');
   const films = snap.val() || {};
-  const now = Date.now();
-  const threeDays = 3 * 24 * 60 * 60 * 1000;
-  const sevenDays = 7 * 24 * 60 * 60 * 1000;
   const box = document.getElementById('adminFilmList');
   box.innerHTML = '';
   for (const [id, f] of Object.entries(films)) {
     const uploaded = f.uploaded || 0;
-    // Auto delete after 7 days
-    if (uploaded && (now - uploaded) > sevenDays) {
-      await db.ref('cinema/films/' + id).remove();
-      continue;
-    }
-    // Auto unpublish after 3 days
-    if (f.live !== false && uploaded && (now - uploaded) > threeDays) {
-      await db.ref('cinema/films/' + id + '/live').set(false);
-      f.live = false;
-    }
     const listed = f.listedDate || (uploaded ? new Date(uploaded).toISOString().slice(0,10) : '—');
     const div = document.createElement('div');
     div.style.padding = '10px 0';
